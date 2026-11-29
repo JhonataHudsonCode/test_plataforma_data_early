@@ -202,6 +202,22 @@
     return `${tipo}${base.charAt(0).toUpperCase()}${base.slice(1)}`;
   }
 
+  function normalizarNomePropriedade(nome) {
+    const palavras = nome
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .match(/[a-zA-Z0-9_$]+/g) || [];
+    const normalizado = palavras
+      .map((palavra, indice) => {
+        const segura = palavra.replace(/[^a-zA-Z0-9_$]/g, '');
+        if (indice === 0) return segura.charAt(0).toLowerCase() + segura.slice(1);
+        return segura.charAt(0).toUpperCase() + segura.slice(1);
+      })
+      .join('');
+
+    return /^[A-Za-z_$]/.test(normalizado) ? normalizado : `elemento${normalizado}`;
+  }
+
   function gerarConteudoYaml() {
     return [...mapeamentos.entries()].map(([nome, elemento]) => [
       `${/^[A-Za-z_][A-Za-z0-9_-]*$/.test(nome) ? nome : JSON.stringify(nome)}:`,
@@ -219,6 +235,62 @@
     return [...mapeamentos.keys()]
       .map(nome => `this.${nome} = new Assertions(page, this.elementos.${nome})`)
       .join('\n');
+  }
+
+  function gerarConteudoValidadoresPagina() {
+    const nomes = [...mapeamentos.keys()];
+    const linhas = [
+      `const ROTA_ESPERADA = ${JSON.stringify(window.location.pathname)};`,
+      `const TITULO_ESPERADO = ${JSON.stringify(document.title)};`,
+      '',
+      'export class ValidadoresPagina {',
+      '  constructor(page, elementos) {',
+      '    this.page = page;',
+      '    this.elementos = elementos;',
+    ];
+
+    for (const nome of nomes) {
+      linhas.push(`    this.${nome} = page.locator(this.elementos.${nome}.locator);`);
+    }
+
+    linhas.push(
+      '  }',
+      '',
+      '  async validarTelaCorreta() {',
+      '    const rotaAtual = new URL(this.page.url()).pathname;',
+      '    const tituloAtual = await this.page.title();',
+      '    return rotaAtual === ROTA_ESPERADA && (!TITULO_ESPERADO || tituloAtual === TITULO_ESPERADO);',
+      '  }',
+      '',
+    );
+
+    for (const nome of nomes) {
+      const metodo = nome.charAt(0).toUpperCase() + nome.slice(1);
+      linhas.push(
+        `  async validar${metodo}() {`,
+        `    return await this.${nome}.isVisible();`,
+        '  }',
+        '',
+      );
+    }
+
+    linhas.push(
+      '  async validarComponentes() {',
+      '    const resultados = await Promise.all([',
+      ...nomes.map(nome => `      this.validar${nome.charAt(0).toUpperCase() + nome.slice(1)}(),`),
+      '    ]);',
+      '    return resultados.every(Boolean);',
+      '  }',
+      '',
+      '  async validarPagina() {',
+      '    if (!(await this.validarTelaCorreta())) return false;',
+      '    return await this.validarComponentes();',
+      '  }',
+      '}',
+      '',
+    );
+
+    return linhas.join('\n');
   }
 
   function baixarArquivoTexto(nomeArquivo, conteudo, tipo) {
@@ -252,11 +324,12 @@
       ['mapeamento.yml', gerarConteudoYaml(), 'text/yaml;charset=utf-8'],
       ['elementos_assertions.txt', gerarConteudoNomesAssertions(), 'text/plain;charset=utf-8'],
       ['instancias_assertions.txt', gerarConteudoInstanciasAssertions(), 'text/plain;charset=utf-8'],
+      ['validadores_pagina.js', gerarConteudoValidadoresPagina(), 'text/javascript;charset=utf-8'],
     ];
     arquivos.forEach(([nome, conteudo, tipo], indice) => {
       window.setTimeout(() => baixarArquivoTexto(nome, conteudo, tipo), indice * 400);
     });
-    console.log(`✅ Gerando os três arquivos com ${mapeamentos.size} elemento(s).`);
+    console.log(`✅ Gerando os quatro arquivos com ${mapeamentos.size} elemento(s).`);
   }
 
   async function selecionar(evento) {
@@ -268,7 +341,7 @@
     destacar(elemento);
     const nomeSugerido = gerarNomeSugerido(elemento);
     const nomeDigitado = prompt('Digite o nome do elemento no YAML:', nomeSugerido);
-    let nome = nomeDigitado?.trim() || nomeSugerido;
+    let nome = normalizarNomePropriedade(nomeDigitado?.trim() || nomeSugerido);
 
     if (!nomeDigitado?.trim()) {
       console.log(`ℹ️ Usando o nome sugerido: ${nome}`);
@@ -326,5 +399,5 @@
   };
 
   console.log('✅ Mapeamento ativo. Passe o cursor para destacar e clique no elemento desejado.');
-  console.log('Execute baixarArquivosMapeamento() para baixar os três arquivos ou pararMapeamento() para encerrar e baixá-los.');
+  console.log('Execute baixarArquivosMapeamento() para baixar os quatro arquivos ou pararMapeamento() para encerrar e baixá-los.');
 })();
