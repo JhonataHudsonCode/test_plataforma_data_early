@@ -1,4 +1,4 @@
 inputMinDiasDesconectados:
-  locator: "//div[contains(@class, 'sc-ihINtw') and contains(., 'Dias desconectados de vulnerabilidades')]/following-sibling::div[contains(@class, 'sc-eSxRXt')]//label[normalize-space(.)='Min.']/following-sibling::div[1]//input[@type='text' and @inputmode='numeric']"
+  locator: "//label[normalize-space(.)='Min.']/following::label[normalize-space(.)='dias'][1]/preceding-sibling::input[@type='text' and @inputmode='numeric']"
   text: "Min. — Dias desconectados de vulnerabilidades"
   type: "input"
